@@ -1,0 +1,14 @@
+# Changelog
+
+## Unreleased
+
+- 2026-12-22: first lift and boot. `SIMTUNES.EXE` (MSVC 4.x, link 3.10): 3,846
+  functions, 0 lift errors, 0 unresolved imports, built at /O1 on the netlab farm.
+- The intro movie, main menu, painting, loading and saving tunes, and quitting.
+- The movie is drawn into the game's screen: Smacker's own blit goes to the
+  window with GDI.
+- The music timer runs ahead of the main loop, as it did on one CPU. Without
+  that, a note could come up to 4.4 s late; now 8 ms at worst.
+- A crash is fixed: the sweep of finished samples read a slot the timer had
+  just emptied.
+- `--notes` logs every note and `tools/timing.py` checks them against the tempo.
