@@ -45,8 +45,8 @@ build.cmd                    # build\simtunes.exe
 build\simtunes.exe --run
 ```
 
-This needs a pcrecomp with the branch `simtunes-remaster` in it (after
-pcrecomp#306); `Setup.cmd` says so if yours is older.
+This needs an up-to-date pcrecomp `main` (23 December 2026 or later); Setup
+checks, and says so if yours is older.
 
 ## Playing
 
