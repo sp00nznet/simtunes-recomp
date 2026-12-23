@@ -367,6 +367,17 @@ static void music_report(void) {
 }
 static void WINAPI st_ExitProcess(UINT code) { music_report(); fflush(NULL); ExitProcess(code); }
 
+/* The game's two fonts, for this process only: loaded for the session, they
+ * outlive a crash and keep their files from being deleted. The game asks for
+ * them by name (CreateFontIndirectA), never lists fonts, and sends no
+ * WM_FONTCHANGE. */
+static int WINAPI st_AddFontResourceA(LPCSTR f) {
+    int n = AddFontResourceExA(f, FR_PRIVATE, 0);
+    if (g_fps || !n) say("[font] %s: %d\n", f, n);
+    return n;
+}
+static BOOL WINAPI st_RemoveFontResourceA(LPCSTR f) { return RemoveFontResourceExA(f, FR_PRIVATE, 0); }
+
 /* ---- files ----------------------------------------------------------------
  * The game keeps Simtunes.ini in the Windows folder: here it is the host's,
  * beside the work copy. */
@@ -794,6 +805,7 @@ static int host_main(int argc, char** argv) {
         { "GetSystemMetrics", (void*)st_GetSystemMetrics }, { "PeekMessageA", (void*)st_PeekMessageA },
         { "GetAsyncKeyState", (void*)st_GetAsyncKeyState }, { "ShowCursor", (void*)st_ShowCursor },
         { "SetCursor", (void*)st_SetCursor },
+        { "AddFontResourceA", (void*)st_AddFontResourceA }, { "RemoveFontResourceA", (void*)st_RemoveFontResourceA },
     };
     for (int i = 0; i < (int)(sizeof redir / sizeof redir[0]); i++) native32_redirect(redir[i].name, redir[i].fn);
     /* A 256-colour display: the game fills the first and last ten colours of

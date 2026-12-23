@@ -151,6 +151,11 @@ which it imports, was never called in any run (the host logs it).
 `SimTunes-settings.ini` in the current folder (`--ini`). Tunes are saved in
 `game\TUNES`. The game does not use the registry.
 
+The game loads two fonts from `game\FONTS` with `AddFontResourceA`, for the
+whole session, and takes them out when it quits. The host loads them for the
+process only (`AddFontResourceEx`, `FR_PRIVATE`), so nothing is left after a
+crash. The game asks for them by name and never lists fonts, so it finds them.
+
 ## Running it
 
 ```

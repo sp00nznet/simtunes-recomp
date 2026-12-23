@@ -20,3 +20,6 @@
 - An Xbox controller moves the pointer (`controller.ini`).
 - Text is drawn in the screen's palette of now (softdd's `GetDC`).
 - The notes log marks the notes the game's clock started.
+- The game's two fonts are loaded for its own process only. Before, a crash or a
+  kill left them loaded for the whole Windows session, and `game\FONTS` could not
+  be deleted.
