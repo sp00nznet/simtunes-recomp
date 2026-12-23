@@ -12,9 +12,9 @@ and the binary is not patched.
 
 ## Status
 
-**It plays.** The intro, the main menu, painting, loading a tune, saving one
-and quitting all work, and the notes keep the game's tempo: 95% are
-within 3.2 ms of their tick and the worst was 8 ms. See **[docs/STATUS.md](docs/STATUS.md)** for what was measured
+**It plays.** The intro, the main menu, the tutorial, all five tabs of the
+painting screen, Gallery, Watch, loading, saving and quitting work, and the
+notes keep the game's tempo: 95% are within 0.7 ms of their tick. See **[docs/STATUS.md](docs/STATUS.md)** for what was measured
 and what was not tried.
 
 | Module | Base | Functions | What it is |
@@ -45,15 +45,38 @@ build.cmd                    # build\simtunes.exe
 build\simtunes.exe --run
 ```
 
-This needs pcrecomp main from 2026-12-23 or later (pcrecomp#306).
+This needs a pcrecomp with the branch `simtunes-remaster` in it (after
+pcrecomp#306); `Setup.cmd` says so if yours is older.
 
 ## Playing
 
-The mouse does everything. **F1** is the game's own help, **Space** stops and
-starts the Bugz, **Ctrl+R** sends them back to their flags and **Ctrl+Q** quits.
+Paint with the mouse. The game explains itself: **F1** is its help, and the
+first run starts its tutorial.
 
-- Tunes are saved in `game\TUNES`, settings in `SimTunes-settings.ini`. The
-  Windows folder and the registry are not touched.
+| Key | |
+|---|---|
+| Space | Every Bug stops, or goes on |
+| Ctrl+R | The Bugz go back to their flags |
+| Ctrl+= and Ctrl+- | Every Bug faster, slower |
+| `[` and `]` | The colour before, the colour after |
+| Z, held | The magnifier |
+| Arrows, Page Up/Down, Home, End | The pointer by one pixel, by ten |
+| Ctrl+S, Ctrl+L, Ctrl+W, Ctrl+Z | Save, load, Watch, undo |
+| Ctrl+Q, Escape | Quit |
+| **F9, F10, F11, F12** | The window's: colour, settings, fullscreen, scaling |
+
+**The window** opens at the largest whole multiple of 640x480 that fits and can
+be resized; F10 has the scaling, the sound's Mute and the controller, and keeps
+them in `simtunes.ini` beside the program. `--classic` is the game's own
+640x480, with settings of its own and no controller.
+
+**An Xbox controller** is a second mouse: the left stick moves the pointer, A
+is the button, X or Start is Space, Y the magnifier, LB and RB change the
+colour, the d-pad moves by a pixel and Back asks to quit. Change them under F10
+or in `controller.ini`.
+
+- Tunes are saved in `game\TUNES`, the game's settings in
+  `SimTunes-settings.ini`. The Windows folder and the registry are not touched.
 - `--tune FILE.TUN` opens a tune.
 - `PCRECOMP_MUTE=1` in the environment silences it.
 

@@ -1,15 +1,16 @@
 # Status
 
-Updated 2026-12-22.
+Updated 2026-12-23.
 
 | | |
 |---|---|
 | Boots | Intro movie, main menu, the painting screen |
-| Plays | Painting with the mouse, the four Bugz walking and playing, Choose Bugz, loading and saving tunes, the quit dialog (exit code 0) |
+| Plays | Painting with the mouse, the four Bugz walking and playing, Choose Bugz, all five tabs, the tutorial's first steps, Gallery, Watch, loading and saving tunes, the quit dialog (exit code 0) |
+| Window | pcrecomp's presenter: resizing, F9-F12, a controller as the mouse, `--classic` (below) |
 | Sound | The game's own `mss32.dll` over DirectSound. Every sample start is counted (`--notes`), and the buffers' level is metered |
-| Timing | The tempo is right to 0.002%. 95% of notes are within 0.4 to 3.2 ms of their tick, by run; the worst was 8 ms (below) |
+| Timing | The tempo is right to 0.002%. 95% of notes are within 0.2 to 0.7 ms of their tick, by run (below) |
 | Lift | 3,846 functions, 0 errors, 1 unimplemented instruction (`into`, never reached), 48 with catch resumes, 39 files |
-| Build | netlab farm, clang-cl /O1, about 46 s cold. `build.cmd` (MSVC) and `Setup.cmd` have not been run end to end |
+| Build | netlab farm, clang-cl /O1, about 46 s cold. `Setup.cmd` (MSVC) end to end on a clean clone, from the disc's own folder: 142 s, and the result plays |
 
 ![Main menu](img/main-menu.png) ![Mary Had a Little Lamb](img/mary.png)
 
@@ -19,17 +20,58 @@ game's own effect for a note that just sounded.
 ![Before](img/paint-before.png) ![After](img/paint-after.png)
 
 All four Bugz play: in the painted run by Bug 209, 173, 188 and 199 samples.
-No MIDI note was sent in any run. Whether some Bugz use MIDI was not looked into.
+The Bugz play samples by default. With `SoundDriver=MIDI` under `[SOUND]` in the
+game's settings they send MIDI notes instead: 40 were logged in one run and
+the furthest any Bug's note was from its tick was 0.44 ms.
+
+![The tutorial](img/tutorial.png) ![Explore, Recolor](img/recolor.png)
 
 Every image is the game's own surface (softdd's `--shot`), never a screen read.
 
+## What was tried
+
+By script, in the headless runs unless it says otherwise:
+
+- **Tutorial**: a first run starts it by itself. Its first five pages were done
+  (dots, eraser, the X dot, L and R); NEXT stays grey until the page's task is
+  done. The pages after L and R were not reached.
+- **Stamp**: stamps, Copy, Move, undo. **Explore**: two patterns and Recolor's
+  preview. **Bugz**: the tempo bars, F1's help balloons.
+- **Gallery** loads and plays CityTalk, **Watch** shows it on the whole screen.
+- **Speeds** 2 to 7 of the Bugz, by Ctrl+= and Ctrl+-.
+- **Save as Stand-Alone** writes `alone\<name>sa.exe`. That file is Maxis' own
+  player with the tune in it, an original program: it was not run, and this
+  port does not replace it.
+
 ## Not tried
 
-The window with a real mouse: the presenter was run on a test machine's desktop
-(Direct3D 11 in software). It drew, and a scripted drag in window pixels came out
-scaled to the game's, but no hand has used it. The tutorial, Gallery, Watch, Stamp, Explore and standalone tunes. Bugz at
-other speeds than the default. MIDI on a real device. Anything by hand: every
-run so far was scripted, on a muted test machine, so nobody has listened to it.
+A person's hand on the mouse, and a person's ear: every run was scripted, on a
+muted test machine. A real controller (a stand-in `xinput1_4.dll` was used).
+MIDI on a real device. The setup screen. The tutorial's later pages.
+
+## The window
+
+The canvas is a fixed grid: 640x480 in 8 bits, dots of 8 pixels (4 when the
+whole page shows), and sprites drawn for that size. The painting is the game's
+data, dot by dot, so there is no wider or finer picture for the engine to draw,
+and none is claimed. What can be done is to scale it cleanly: the window opens
+at the largest whole multiple that fits, F12 has sharp (the default), integer,
+smooth, CRT and nearest, and other shapes get black bars.
+
+**The mouse** lands on the pixel drawn under it. On a test machine's desktop,
+about 200 scripted moves and 6 drags went through the presenter's mapping in 5 scalings,
+at six window sizes and in fullscreen; every one arrived on its exact game pixel, but
+for 4 that were a pixel off. Those 4 were in a 500x380 window, smaller than the
+picture, where one window pixel covers more than one of the game's. A real
+click (the system's pointer) at 1x arrived exactly too.
+
+**The controller** was tested with a stand-in `xinput1_4.dll`: the stick moves
+the pointer, A paints and drags, X stops the Bugz. The other buttons were
+pressed but not checked. With a
+`controller.ini` that moved the button to B, B clicked and A did nothing.
+
+F10's menu opens over the running game, the music keeps its tempo behind it, and
+Mute is kept in `simtunes.ini`.
 
 ## The timing
 
@@ -43,13 +85,26 @@ how far each note's clock time is from tick x 31 ms.
 
 | Run | Notes | ms a tick | Median off | 95% within | Worst off |
 |---|---|---|---|---|---|
-| Title Track, 73 s | 165 | 31.0000 | 0.05 ms | 0.17 ms | 0.33 ms |
-| Mary, loaded in the game, 35 s | 250 | 31.0009 | 0.34 ms | 0.53 ms | 2.09 ms |
-| Four painted lines, 57 s | 776 | 31.0001 | 0.13 ms | 0.66 ms | 2.21 ms |
-| Switcheroo, 218 s | 1,764 | 31.0001 | 0.22 ms | 0.51 ms | 2.27 ms |
+| **In the window**, with the presenter drawing | | | | | |
+| Four painted lines, 81 s | 1,153 | 31.0000 | 0.27 ms | 0.65 ms | 2.47 ms |
+| Mary, 74 s | 519 | 31.0001 | 0.27 ms | 0.58 ms | 1.23 ms |
+| Switcheroo, 73 s | 583 | 31.0000 | 0.25 ms | 0.54 ms | 1.99 ms |
+| **Headless** | | | | | |
+| Four painted lines, five runs, the worst of each | | | 0.14 ms | 0.66 ms | 1.78 ms |
+| Speeds 2 to 7, 97 s | 1,431 | 31.0000 | 0.15 ms | 0.61 ms | 2.59 ms |
+| CityTalk in Watch, 70 s | 645 | 31.0000 | 0.07 ms | 0.23 ms | 3.03 ms |
 
-Measured on 2026-12-23 with pcrecomp main. In ten such runs one note was 14 ms
-late (the painted lines, once in three runs; the cause was not found).
+Measured on 2026-12-23. The presenter costs the music nothing that shows.
+
+An earlier run had one note 14 ms late, in the painted lines, once in three
+runs. It did not come back in seven more. What it most likely was: painting a dot
+sounds it at once, from the main loop, at any point between two ticks, so it is
+up to 15.5 ms off by design. The log could take such a sound for a Bug's; a MIDI
+run did just that, 13.9 ms off. The log now says which notes the clock started
+(`in_tick`) and `timing.py` leaves the others out. The log of the old run is
+gone, so this is not proven. `--fps` also prints a tick that came late or ran
+long, and whether the whole machine had stopped: once a test machine froze for
+a second.
 
 This is when the game asks Miles for the note. Miles mixes into its own
 DirectSound buffer after that, which adds a delay that was not measured.

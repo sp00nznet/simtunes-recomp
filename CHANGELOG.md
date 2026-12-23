@@ -14,3 +14,9 @@
 - A crash is fixed: the sweep of finished samples read a slot the timer had
   just emptied.
 - `--notes` logs every note and `tools/timing.py` checks them against the tempo.
+- 2026-12-23: the window. It resizes; F10 has the settings, F11 fullscreen, F12
+  the scaling. The mouse is on the pixel drawn under it. `--classic` keeps the
+  original 640x480.
+- An Xbox controller moves the pointer (`controller.ini`).
+- Text is drawn in the screen's palette of now (softdd's `GetDC`).
+- The notes log marks the notes the game's clock started.

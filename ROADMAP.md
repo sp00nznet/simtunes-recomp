@@ -1,7 +1,6 @@
 # Roadmap
 
-1. Play the rest by hand: the tutorial, Gallery, Watch, Stamp, Explore and
-   standalone tunes.
-2. MIDI Bugz on a real MIDI device (muted runs only log the notes).
-3. The remaster: scaling and settings from pcrecomp's presenter, a pad.
+1. Play it by hand, with sound, and with a real controller.
+2. The tutorial's later pages and the setup screen.
+3. MIDI Bugz on a real MIDI device (muted runs only log the notes).
 4. Pens and touch: the game is one button and a pointer.
