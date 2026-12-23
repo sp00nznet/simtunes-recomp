@@ -163,17 +163,29 @@ static void surf_free(Surf* s) {
 
 /* --shot: the game's screen surface as it is now, never the desktop. */
 static char g_shot_path[MAX_PATH];
+/* Taken now, written by a thread: a busy disk (seconds, on a shared test
+ * machine) must not hold up the script it is a step of. */
+typedef struct { DWORD n; char path[MAX_PATH]; uint8_t bytes[1]; } shot_t;
+static DWORD WINAPI shot_writer(LPVOID p) {
+    shot_t* t = (shot_t*)p;
+    FILE* f = fopen(t->path, "wb");
+    if (f) fwrite(t->bytes, t->n, 1, f), fclose(f);
+    fprintf(stderr, "[shot] %s%s\n", t->path, f ? "" : ": cannot write");
+    free(t);
+    return 0;
+}
 static void write_shot(Surf* s) {
     BITMAPINFO* bi = bmi_of(s);
     DWORD hsize = sizeof(BITMAPINFOHEADER) + (s->bpp == 8 ? 256 * 4 : 12), size = (DWORD)s->pitch * s->h;
     BITMAPFILEHEADER fh = { 0x4D42, sizeof fh + hsize + size, 0, 0, sizeof fh + hsize };
-    FILE* f = fopen(g_shot_path, "wb");
-    if (!f) return;
-    fwrite(&fh, sizeof fh, 1, f);
-    fwrite(bi, hsize, 1, f);
-    fwrite(s->bits, size, 1, f);
-    fclose(f);
-    fprintf(stderr, "[shot] frame %ld %dx%dx%d -> %s\n", softdd_frames, s->w, s->h, s->bpp, g_shot_path);
+    shot_t* t = (shot_t*)malloc(sizeof *t + fh.bfSize);
+    if (!t) return;
+    t->n = fh.bfSize;
+    lstrcpynA(t->path, g_shot_path, MAX_PATH);
+    memcpy(t->bytes, &fh, sizeof fh);
+    memcpy(t->bytes + sizeof fh, bi, hsize);
+    memcpy(t->bytes + sizeof fh + hsize, s->bits, size);
+    CloseHandle(CreateThread(NULL, 0, shot_writer, t, 0, NULL));
 }
 
 void softdd_shot(const char* path) {
@@ -484,6 +496,9 @@ static HRESULT WINAPI s_GetColorKey(IDirectDrawSurface* This, DWORD f, LPDDCOLOR
 static HRESULT WINAPI s_GetDC(IDirectDrawSurface* This, HDC* out) {
     if (!SELF->hdc) SELF->hdc = CreateCompatibleDC(NULL);
     SelectObject(SELF->hdc, SELF->hbm);
+    /* GDI matches a text colour against the bitmap's own table: the palette of
+     * now, not the greys the surface was made with (Road Rash's fix). */
+    if (SELF->bpp == 8) SetDIBColorTable(SELF->hdc, 0, 256, bmi8(1, 1)->bmiColors);
     *out = SELF->hdc;
     return DD_OK;
 }

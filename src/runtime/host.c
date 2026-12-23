@@ -25,8 +25,31 @@
 #include "softdd.h"
 #include "softdd_int.h"
 #include "present/present.h"
+#include "present/present_int.h"   /* present_fit */
 
-present_hooks present_title = { .name = "SimTunes", .section = "display", .scale = PRESENT_SHARP };
+static void set_mute(int on);
+present_hooks present_title = { .name = "SimTunes", .section = "display", .scale = PRESENT_SHARP, .mute = set_mute };
+
+/* The controller: SimTunes is played with the mouse, so the pad is one. The
+ * keys are the game's own shortcuts. */
+static const char k_pad_ini[] =
+    "; The controller: a stick is the mouse's pointer, and each input presses a key\n"
+    "; or a mouse button. Keys: a letter, a digit, F1-F12, ENTER, SPACE, ESCAPE,\n"
+    "; TAB, PGUP, PGDN, UPARROW..., [ ] - =, MOUSE1, MOUSE2, NONE.\n"
+    "pointer = left_stick\n"
+    "pointer_speed = 1\n"
+    "a = MOUSE1\n"
+    "b = NONE\n"
+    "x = SPACE\n"               /* every Bug: stop, go */
+    "y = Z\n"                   /* the magnifier while held */
+    "lb = [\n"                  /* the colour before, after */
+    "rb = ]\n"
+    "dpad_left = LEFTARROW\n"   /* the pointer a pixel at a time */
+    "dpad_right = RIGHTARROW\n"
+    "dpad_up = UPARROW\n"
+    "dpad_down = DOWNARROW\n"
+    "start = SPACE\n"
+    "back = ESCAPE\n";          /* the question whether to quit */
 
 #define EXE_NAME "SIMTUNES.EXE"
 #define EXE_BASE 0x00400000u
@@ -42,7 +65,7 @@ present_hooks present_title = { .name = "SimTunes", .section = "display", .scale
 static native32_module_t g_mods[] = { { EXE_NAME, EXE_BASE } };
 static char g_game_dir[MAX_PATH], g_ini[MAX_PATH], g_notes_file[MAX_PATH];
 static DWORD g_watchdog_s;
-static int g_fps, g_nin;
+static int g_fps, g_nin, g_classic;
 
 /* ---- the log ----------------------------------------------------------------
  * A write to a file can block for seconds on a busy disk, and the game's timer
@@ -172,13 +195,16 @@ static void sound_hooks(void) {
 
 
 /* ---- the notes ------------------------------------------------------------- */
-typedef struct { LONGLONG at; LONG tick; int bug, speed; uint32_t what; char kind; } note_t;
+/* in_tick: started by the game's clock. The others are the main loop's own, a
+ * dot's sound as it is painted: at the player's time, not the tempo's. */
+typedef struct { LONGLONG at; LONG tick; int bug, speed; uint32_t what; char kind, in_tick; } note_t;
 #define MAXNOTES 65536
 static note_t g_notes[MAXNOTES];
 static volatile LONG g_nnotes, g_ticks, g_nmidi, g_started;
 static LONGLONG g_qpf, g_t0, g_tick_last;
-static double g_tick_sum, g_tick_max, g_tick_min = 1e9;
+static double g_tick_sum, g_tick_long, g_tick_max, g_tick_min = 1e9;
 static UINT g_tick_ms;
+static volatile DWORD g_tick_tid;
 
 static LONGLONG now_q(void) { LARGE_INTEGER t; QueryPerformanceCounter(&t); return t.QuadPart; }
 static double ms_of(LONGLONG q) { return (double)q * 1000 / g_qpf; }
@@ -186,7 +212,7 @@ static double ms_of(LONGLONG q) { return (double)q * 1000 / g_qpf; }
 static void note_add(char kind, int bug, int speed, uint32_t what) {
     LONG k = InterlockedIncrement(&g_nnotes) - 1;
     if (k >= MAXNOTES) return;
-    note_t n = { now_q(), g_ticks, bug, speed, what, kind };
+    note_t n = { now_q(), g_ticks, bug, speed, what, kind, GetCurrentThreadId() == g_tick_tid };
     g_notes[k] = n;
 }
 
@@ -220,8 +246,11 @@ static MMRESULT WINAPI st_midiOutOpen(LPHMIDIOUT h, UINT dev, DWORD_PTR cb, DWOR
 }
 static MMRESULT WINAPI st_midiOutShortMsg(HMIDIOUT h, DWORD m) {
     if ((m & 0xF0) == 0x90 && (m >> 16 & 0x7F)) { InterlockedIncrement(&g_nmidi); note_add('M', (int)(m & 15), -1, m); }
+    if (g_present.muted && (m & 0xF0) == 0x90) return MMSYSERR_NOERROR;
     return h == NO_MIDI ? MMSYSERR_NOERROR : midiOutShortMsg(h, m);
 }
+/* The settings menu's Mute: the program's sound session; new MIDI notes stop above. */
+static void set_mute(int on) { native32_session_mute(on); }
 static MMRESULT WINAPI st_midiOutReset(HMIDIOUT h) { return h == NO_MIDI ? MMSYSERR_NOERROR : midiOutReset(h); }
 static MMRESULT WINAPI st_midiOutClose(HMIDIOUT h) { return h == NO_MIDI ? MMSYSERR_NOERROR : midiOutClose(h); }
 /* Its volume calls name device -1 (the mapper), which on today's Windows is
@@ -264,11 +293,20 @@ static void CALLBACK tick(UINT id, UINT msg, DWORD_PTR user, DWORD_PTR a, DWORD_
     } else {
         DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &g_tick_thread, 0, FALSE, DUPLICATE_SAME_ACCESS);
     }
+    double gap = g_tick_last ? ms_of(t - g_tick_last) : 0;
     g_tick_last = t;
+    g_tick_tid = GetCurrentThreadId();
     InterlockedIncrement(&g_ticks);
     EnterCriticalSection(&g_sweep);
+    LONGLONG in = now_q();
+    LONG n0 = g_started;
     g_game_tick(id, msg, user, a, b);   /* guest code: native32's trampoline */
     LeaveCriticalSection(&g_sweep);
+    double wait = ms_of(in - t), ran = ms_of(now_q() - in);
+    if (wait + ran > g_tick_long) g_tick_long = wait + ran;
+    if (g_fps && (gap > g_tick_ms + 5 || wait > 2 || ran > 5))   /* where a late note comes from */
+        say("[timer] tick %ld at %.3f s: %.1f ms after the last, waited %.2f for the sweep, ran %.2f, %ld notes\n",
+            g_ticks, ms_of(t - g_t0) / 1000, gap, wait, ran, g_started - n0);
 }
 static MMRESULT WINAPI st_timeSetEvent(UINT ms, UINT res, LPTIMECALLBACK cb, DWORD_PTR user, UINT fl) {
     say("[timer] timeSetEvent %u ms, resolution %u\n", ms, res);
@@ -292,13 +330,14 @@ static void music_report(void) {
     double sum = 0, sq = 0, worst = 0, want_all = 0, got_all = 0;
     for (LONG i = 0; i < n; i++) {
         note_t* a = &g_notes[i];
-        if (a->kind != 'W' || a->bug < 0 || a->speed < 0 || a->speed > 8) continue;
+        if (a->kind != 'W' || !a->in_tick || a->bug < 0 || a->speed < 0 || a->speed > 8) continue;
         count[a->bug]++;
         if (last[a->bug] >= 0 && g_notes[last[a->bug]].speed == a->speed) {
             note_t* p = &g_notes[last[a->bug]];
             double step = 8.0 / *(double*)(uintptr_t)(STEP_TABLE + 8 * a->speed) * g_tick_ms;
             double got = ms_of(a->at - p->at), k = floor(got / step + 0.5), want = k * step;
-            if (k >= 1 && got < 10000) {
+            /* a dot that is no whole number of ticks (speeds 3, 5, 7) is a tick early or late by the game's own sums */
+            if (k >= 1 && got < 10000 && fmod(step, g_tick_ms) == 0) {
                 double e = got - want;
                 pairs++, sum += e, sq += e * e, want_all += want, got_all += got;
                 if (fabs(e) > worst) worst = fabs(e);
@@ -310,18 +349,18 @@ static void music_report(void) {
     printf("[music] %ld samples started, %ld MIDI notes; by Bug %d %d %d %d\n", g_started, g_nmidi,
            count[0], count[1], count[2], count[3]);
     if (ticks > 1)
-        printf("[music] %ld ticks, asked %u ms: mean %.3f, min %.2f, max %.2f ms\n", ticks, g_tick_ms,
-               g_tick_sum / (ticks - 1), g_tick_min, g_tick_max);
+        printf("[music] %ld ticks, asked %u ms: mean %.3f, min %.2f, max %.2f ms; the longest took %.2f ms\n", ticks, g_tick_ms,
+               g_tick_sum / (ticks - 1), g_tick_min, g_tick_max, g_tick_long);
     if (pairs)
         printf("[music] %d intervals against the tempo: mean error %+.3f ms, rms %.3f, worst %.2f, %d over half a tick; "
                "rate %+.3f%%\n", pairs, sum / pairs, sqrt(sq / pairs), worst, off, (got_all / want_all - 1) * 100);
     if (g_notes_file[0]) {
         FILE* f = fopen(g_notes_file, "w");
         if (!f) { fprintf(stderr, "cannot write %s\n", g_notes_file); return; }
-        fprintf(f, "ms,tick,kind,bug,speed,what\n");
+        fprintf(f, "ms,tick,kind,bug,speed,what,in_tick\n");
         for (LONG i = 0; i < n; i++)
-            fprintf(f, "%.3f,%ld,%c,%d,%d,%08X\n", ms_of(g_notes[i].at - g_t0), g_notes[i].tick, g_notes[i].kind,
-                    g_notes[i].bug, g_notes[i].speed, g_notes[i].what);
+            fprintf(f, "%.3f,%ld,%c,%d,%d,%08X,%d\n", ms_of(g_notes[i].at - g_t0), g_notes[i].tick, g_notes[i].kind,
+                    g_notes[i].bug, g_notes[i].speed, g_notes[i].what, g_notes[i].in_tick);
         fclose(f);
     }
     fflush(stdout);
@@ -378,16 +417,64 @@ static BOOL WINAPI st_SetWindowPos(HWND h, HWND after, int x, int y, int w, int 
 static int WINAPI st_GetSystemMetrics(int i) {
     return i == SM_CXSCREEN ? 640 : i == SM_CYSCREEN ? 480 : GetSystemMetrics(i);
 }
+/* The game counts its cursor hidden all the time it is in front. Left to
+ * Windows that hides it over the title bar and the menus too, so the count is
+ * kept here and the cursor hidden over the picture only. */
+static volatile LONG g_cursor;
+static int WINAPI st_ShowCursor(BOOL on) { return (int)(on ? InterlockedIncrement(&g_cursor) : InterlockedDecrement(&g_cursor)); }
+static HCURSOR WINAPI st_SetCursor(HCURSOR c) { return c; }
+static void picture(present_rect* r) {   /* where it is in the client area */
+    present_frame f = { NULL, 640, 480, 8, 640, NULL, 0, 0 };
+    int w, h;
+    present_client(&w, &h);
+    present_fit(w, h, &f, g_present.scale, r);
+}
+static volatile LONG g_keydown[256];   /* by the messages: the keyboard's, the pad's or a script's */
 /* Under the presenter's procedure. */
 static LRESULT CALLBACK game_side(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     if (m >= WM_MOUSEFIRST && m <= WM_MOUSELAST && m != WM_MOUSEWHEEL)
         g_cur_x = (short)LOWORD(lp), g_cur_y = (short)HIWORD(lp);
+    if (g_fps && (m == WM_LBUTTONDOWN || m == WM_LBUTTONUP)) say("[mouse] %s at %ld,%ld\n", m == WM_LBUTTONDOWN ? "down" : "up", g_cur_x, g_cur_y);
     if (m == WM_SIZE) lp = MAKELPARAM(640, 480);
-    return CallWindowProcA(g_game_proc, h, m, wp, lp);
+    if (m == WM_KEYDOWN || m == WM_SYSKEYDOWN) g_keydown[wp & 255] = 1;
+    if (m == WM_KEYUP || m == WM_SYSKEYUP) g_keydown[wp & 255] = 0;
+    if (m == WM_KILLFOCUS) for (int i = 0; i < 256; i++) g_keydown[i] = 0;
+    LRESULT r = CallWindowProcA(g_game_proc, h, m, wp, lp);
+    if (m == WM_SETCURSOR) {
+        present_rect d;
+        POINT p;
+        RECT in;
+        if (LOWORD(lp) != HTCLIENT) return DefWindowProcA(h, m, wp, lp);
+        picture(&d);
+        SetRect(&in, d.left, d.top, d.right, d.bottom);
+        GetCursorPos(&p);
+        ScreenToClient(h, &p);
+        SetCursor(g_cursor < 0 && PtInRect(&in, p) ? NULL : LoadCursor(NULL, IDC_ARROW));
+        return TRUE;
+    }
+    return r;
+}
+/* The presenter has just taken the window. The first time it opens at a whole
+ * multiple of 640x480, the largest that fits; --classic, at the game's size. */
+static void window_taken(void) {
+    char at[64];
+    g_game_proc = (WNDPROC)present_swap_game_proc((void*)game_side);
+    if (!g_classic) present_pad_keys(k_pad_ini);
+    present_ini_get(present_title.section, "window", "", at, sizeof at);
+    if (at[0] || g_present.fullscreen) return;
+    MONITORINFO mi = { sizeof mi };
+    int k = 1;
+    GetMonitorInfoA(MonitorFromWindow(g_wnd, MONITOR_DEFAULTTONEAREST), &mi);
+    for (RECT r; !g_classic; k++) {
+        SetRect(&r, 0, 0, 640 * (k + 1), 480 * (k + 1));
+        AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
+        if (r.right - r.left > mi.rcWork.right - mi.rcWork.left || r.bottom - r.top > mi.rcWork.bottom - mi.rcWork.top) break;
+    }
+    present_resize(640 * k, 480 * k);
 }
 static BOOL WINAPI st_PeekMessageA(LPMSG m, HWND w, UINT lo, UINT hi, UINT rm) {
     for (;;) {
-        if (softdd_flush() && !g_game_proc) g_game_proc = (WNDPROC)present_swap_game_proc((void*)game_side);
+        if (softdd_flush() && !g_game_proc) window_taken();
         BOOL r = PeekMessageA(m, w, lo, hi, rm);
         if (r && (rm & PM_REMOVE) && !softdd_headless && present_takes_message(m)) {
             TranslateMessage(m);
@@ -400,13 +487,7 @@ static BOOL WINAPI st_PeekMessageA(LPMSG m, HWND w, UINT lo, UINT hi, UINT rm) {
     }
 }
 
-/* A script's keys and buttons; else the keyboard, while the window is in front. */
-static volatile LONG g_keydown[256];
-static SHORT WINAPI st_GetAsyncKeyState(int vk) {
-    if (vk < 0 || vk > 255) return 0;
-    if (g_nin || softdd_headless) return g_keydown[vk] ? (SHORT)0x8000 : 0;
-    return GetForegroundWindow() == g_wnd ? GetAsyncKeyState(vk) : 0;
-}
+static SHORT WINAPI st_GetAsyncKeyState(int vk) { return vk >= 0 && vk < 256 && g_keydown[vk] ? (SHORT)0x8000 : 0; }
 
 static HRESULT WINAPI st_DirectDrawCreate(GUID* g, void** out, IUnknown* u) { (void)g; (void)u; return softdd_create(out); }
 
@@ -516,14 +597,18 @@ static DWORD WINAPI fps_thread(LPVOID unused) {
  *   --click X,Y@S         a left click (--rclick: right)
  *   --move X,Y@S          the pointer moved
  *   --drag X,Y,X2,Y2@S    the left button held along a line, over half a second
- *   --key VK@S            a key, 100 ms
+ *   --key VK@S            a key, 100 ms (0x100 + VK: with Ctrl)
  *   --shot S FILE.bmp     the game's own screen surface
+ *   --size W,H@S          the window's client area (a wide or odd one has bars)
  *   --play                clicks through the movie and the main menu first; S
  *                         then counts from the painting screen
- * Posted to the window, with the state GetCursorPos and GetAsyncKeyState read. */
-enum { IN_KEY, IN_CLICK, IN_RCLICK, IN_MOVE, IN_DRAG, IN_SHOT };
+ *   --menu                the same, but stops at the main menu, or the tutorial (a first run's)
+ * Posted to the window, with the state GetCursorPos and GetAsyncKeyState read.
+ * X,Y are the game's own pixels: with the presenter's window they are posted
+ * where it shows them, and go through its mouse mapping like a player's. */
+enum { IN_KEY, IN_CLICK, IN_RCLICK, IN_MOVE, IN_DRAG, IN_SHOT, IN_SIZE };
 typedef struct { int kind, x, y, x2, y2; double at; const char* file; } input_t;
-static input_t g_in[128];
+static input_t g_in[512];
 static int g_play;
 
 static int by_time(const void* a, const void* b) {
@@ -532,7 +617,7 @@ static int by_time(const void* a, const void* b) {
 }
 static int add_input(int kind, const char* a) {
     input_t e = { kind };
-    int ok = g_nin < 128 && (kind == IN_KEY ? sscanf(a, "%i@%lf", &e.x, &e.at) == 2
+    int ok = g_nin < 512 && (kind == IN_KEY ? sscanf(a, "%i@%lf", &e.x, &e.at) == 2
            : kind == IN_DRAG ? sscanf(a, "%d,%d,%d,%d@%lf", &e.x, &e.y, &e.x2, &e.y2, &e.at) == 5
            : sscanf(a, "%d,%d@%lf", &e.x, &e.y, &e.at) == 3);
     if (ok) g_in[g_nin++] = e;
@@ -541,7 +626,12 @@ static int add_input(int kind, const char* a) {
 }
 static void mouse(UINT m, int x, int y) {
     WPARAM b = (g_keydown[VK_LBUTTON] ? MK_LBUTTON : 0) | (g_keydown[VK_RBUTTON] ? MK_RBUTTON : 0);
-    g_cur_x = x, g_cur_y = y;
+    if (g_game_proc) {
+        present_rect r;
+        picture(&r);
+        x = r.left + (2 * x + 1) * (r.right - r.left) / (2 * 640);
+        y = r.top + (2 * y + 1) * (r.bottom - r.top) / (2 * 480);
+    } else g_cur_x = x, g_cur_y = y;
     if (g_wnd) PostMessageA(g_wnd, m, b, MAKELPARAM(x, y));
 }
 static void button(int vk, UINT m, int x, int y, int down) { g_keydown[vk] = down; mouse(m, x, y); }
@@ -557,15 +647,16 @@ static DWORD WINAPI input_thread(LPVOID unused) {
     (void)unused;
     if (g_play) {
         int m;
-        while ((m = game_mode()) != 0) {
+        while ((m = game_mode()) != 0 && !(g_play == 2 && (m == 1 || m == 11))) {
             Sleep(1500);
             if (game_mode() != m || !softdd_frames) continue;
             if (m == -1) click_once(320, 400);        /* the movie */
             else if (m == 1) click_once(320, 100);    /* Play SimTunes */
+            else if (m == 11) click_once(560, 121);   /* the tutorial's Exit: a first run starts in it */
         }
-        Sleep(1000);
+        Sleep(g_play == 2 ? 4000 : 1000);        /* the menu fades in and takes no click before */
         g_t0 = now_q();
-        say("[input] painting screen; the script starts\n");
+        say("[input] %s; the script starts\n", m == 11 ? "tutorial" : m == 1 ? "main menu" : "painting screen");
     }
     for (int i = 0; i < g_nin; i++) {
         input_t* e = &g_in[i];
@@ -573,19 +664,31 @@ static DWORD WINAPI input_thread(LPVOID unused) {
         if (wait > 0) Sleep((DWORD)wait);
         if (e->kind == IN_SHOT) { softdd_shot(e->file); continue; }
         say("[input] %s %d,%d at %.2f s\n", e->kind == IN_KEY ? "key" : e->kind == IN_MOVE ? "move" :
-               e->kind == IN_DRAG ? "drag" : "click", e->x, e->y, ms_of(now_q() - g_t0) / 1000);
+               e->kind == IN_DRAG ? "drag" : e->kind == IN_SIZE ? "size" : "click", e->x, e->y, ms_of(now_q() - g_t0) / 1000);
         if (e->kind == IN_KEY) {
             LPARAM lp = 1 | (LPARAM)MapVirtualKeyA(e->x, 0) << 16;
-            g_keydown[e->x & 255] = 1;
-            PostMessageA(g_wnd, WM_KEYDOWN, e->x, lp);
+            int vk = e->x & 255, ctrl = e->x & 0x100;
+            if (ctrl) g_keydown[VK_CONTROL] = 1, PostMessageA(g_wnd, WM_KEYDOWN, VK_CONTROL, 0x1D0001);
+            g_keydown[vk] = 1;
+            PostMessageA(g_wnd, WM_KEYDOWN, vk, lp);
             Sleep(100);
-            g_keydown[e->x & 255] = 0;
-            PostMessageA(g_wnd, WM_KEYUP, e->x, lp | 0xC0000000);
+            g_keydown[vk] = 0;
+            PostMessageA(g_wnd, WM_KEYUP, vk, lp | 0xC0000000);
+            if (ctrl) g_keydown[VK_CONTROL] = 0, PostMessageA(g_wnd, WM_KEYUP, VK_CONTROL, 0xC01D0001);
+            continue;
+        }
+        if (e->kind == IN_SIZE) {
+            present_rect r;
+            present_resize(e->x, e->y);
+            Sleep(200);
+            picture(&r);
+            say("[input] picture %d,%d %dx%d, %s\n", r.left, r.top, r.right - r.left, r.bottom - r.top, present_scale_name(g_present.scale));
             continue;
         }
         mouse(WM_MOUSEMOVE, e->x, e->y);
-        if (e->kind == IN_MOVE) continue;
         Sleep(60);
+        if (g_cur_x != e->x || g_cur_y != e->y) say("[input] MISSED: the pointer is at %ld,%ld\n", g_cur_x, g_cur_y);
+        if (e->kind == IN_MOVE) continue;
         int r = e->kind == IN_RCLICK, x = e->x, y = e->y;
         button(r ? VK_RBUTTON : VK_LBUTTON, r ? WM_RBUTTONDOWN : WM_LBUTTONDOWN, x, y, 1);
         for (int k = 1; e->kind == IN_DRAG && k <= 25; k++) {
@@ -608,6 +711,8 @@ static int host_main(int argc, char** argv) {
         int rc;
         if (!strcmp(argv[i], "--headless") && (rc = native32_headless()) >= 0) return rc;
     }
+    for (int i = 1; i < argc; i++) if (!strcmp(argv[i], "--classic")) g_classic = 1;
+    if (g_classic) present_title.section = "classic", present_title.scale = PRESENT_INTEGER;   /* settings of its own */
     present_load_settings();
     for (int i = 1; i < argc; i++) {
         const char* a = argv[i];
@@ -615,13 +720,14 @@ static int host_main(int argc, char** argv) {
         if (n) { i += n - 1; continue; }
         if (present_arg(argc, argv, &i)) continue;
         if (!strcmp(a, "--run")) run = 1;
+        else if (!strcmp(a, "--classic")) ;   /* above */
         else if (!strcmp(a, "--headless")) softdd_headless = 1;
         else if (!strcmp(a, "--game") && more) game = argv[++i];
         else if (!strcmp(a, "--ini") && more) ini = argv[++i];
         else if (!strcmp(a, "--watchdog") && more) g_watchdog_s = strtoul(argv[++i], NULL, 0);
         else if (!strcmp(a, "--fps")) g_fps = 1;
         else if (!strcmp(a, "--notes") && more) GetFullPathNameA(argv[++i], MAX_PATH, g_notes_file, NULL);
-        else if (!strcmp(a, "--shot") && i + 2 < argc && g_nin < 128) {
+        else if (!strcmp(a, "--shot") && i + 2 < argc && g_nin < 512) {
             char full[MAX_PATH];
             GetFullPathNameA(argv[i + 2], MAX_PATH, full, NULL);
             input_t e = { IN_SHOT, 0, 0, 0, 0, atof(argv[i + 1]), _strdup(full) };
@@ -633,14 +739,16 @@ static int host_main(int argc, char** argv) {
         else if (!strcmp(a, "--rclick") && more) { if (!add_input(IN_RCLICK, argv[++i])) return 1; }
         else if (!strcmp(a, "--move") && more) { if (!add_input(IN_MOVE, argv[++i])) return 1; }
         else if (!strcmp(a, "--drag") && more) { if (!add_input(IN_DRAG, argv[++i])) return 1; }
+        else if (!strcmp(a, "--size") && more) { if (!add_input(IN_SIZE, argv[++i])) return 1; }
         else if (!strcmp(a, "--play")) g_play = 1;
+        else if (!strcmp(a, "--menu")) g_play = 2;
         else if (!strcmp(a, "--tune") && more) GetFullPathNameA(argv[++i], MAX_PATH, tune, NULL);
         else if (!strcmp(a, "--native-trace")) native32_trace_native = 1;
         else if (!strcmp(a, "--callbacks")) native32_trace_callbacks = 1;
         else {
             printf("usage: simtunes --run [--game game] [--tune FILE.TUN] [--ini FILE] [--headless] [--watchdog S] [--fps] [--notes FILE.csv]\n"
-                   "       [--play] [--click X,Y@S] [--rclick X,Y@S] [--move X,Y@S] [--drag X,Y,X2,Y2@S] [--key VK@S] [--shot S FILE.bmp]\n"
-                   "       [--scale NAME] [--look natural|vivid] [--fullscreen] [--native-trace] [--callbacks]\n");
+                   "       [--play | --menu] [--click X,Y@S] [--rclick X,Y@S] [--move X,Y@S] [--drag X,Y,X2,Y2@S] [--key VK@S] [--shot S FILE.bmp]\n"
+                   "       [--classic] [--scale NAME] [--look natural|vivid] [--fullscreen] [--windowed] [--no-pad] [--size W,H@S] [--native-trace] [--callbacks]\n");
             recomp_trace_help();
             return !strcmp(a, "--help") || !strcmp(a, "-h") ? 0 : 1;
         }
@@ -660,6 +768,7 @@ static int host_main(int argc, char** argv) {
     softdd_presenter = !softdd_headless;
     if (!softdd_headless) present_dpi_aware();
     sound_hooks();
+    if (g_present.muted) set_mute(1);
 
     SetDllDirectoryA(g_game_dir);   /* mss32.dll and smackw32.dll sit beside the game */
     HMODULE mss = LoadLibraryA("mss32.dll");
@@ -683,7 +792,8 @@ static int host_main(int argc, char** argv) {
         { "ClientToScreen", (void*)st_ClientToScreen }, { "GetClientRect", (void*)st_GetClientRect },
         { "GetWindowRect", (void*)st_GetWindowRect }, { "SetWindowPos", (void*)st_SetWindowPos },
         { "GetSystemMetrics", (void*)st_GetSystemMetrics }, { "PeekMessageA", (void*)st_PeekMessageA },
-        { "GetAsyncKeyState", (void*)st_GetAsyncKeyState },
+        { "GetAsyncKeyState", (void*)st_GetAsyncKeyState }, { "ShowCursor", (void*)st_ShowCursor },
+        { "SetCursor", (void*)st_SetCursor },
     };
     for (int i = 0; i < (int)(sizeof redir / sizeof redir[0]); i++) native32_redirect(redir[i].name, redir[i].fn);
     /* A 256-colour display: the game fills the first and last ten colours of

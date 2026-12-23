@@ -15,10 +15,13 @@ TICK = 31.0
 
 
 def report(rows):
-    notes = [(float(r["ms"]), int(r["tick"]), int(r["bug"]), int(r["speed"])) for r in rows if r["kind"] == "W" and int(r["bug"]) >= 0]
+    ours = [r for r in rows if r.get("in_tick", "1") == "1" and int(r["bug"]) >= 0]
+    kind = "W" if any(r["kind"] == "W" for r in ours) else "M"     # MIDI notes have no speed: only their ticks are checked
+    notes = [(float(r["ms"]), int(r["tick"]), int(r["bug"]), int(r["speed"])) for r in ours if r["kind"] == kind]
+    print(f"{len(rows) - len(ours)} left out: started by the player (a dot's sound as it is painted) or by no Bug")
     gaps, last = collections.defaultdict(collections.Counter), {}
     for ms, tick, bug, speed in notes:
-        if bug in last and last[bug][1] == speed:
+        if speed >= 0 and bug in last and last[bug][1] == speed:
             gaps[bug, speed][tick - last[bug][0]] += 1
         last[bug] = tick, speed
     for (bug, speed), c in sorted(gaps.items()):

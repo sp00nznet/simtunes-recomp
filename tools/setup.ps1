@@ -111,7 +111,9 @@ if (-not (Test-Path (Join-Path $Toolkit 'tools\lift\lift32.py'))) {
 # each found by a line it adds.
 $need = @(@('the multi-module loader (modules32)', 'runtime\native32\modules32.c', 'native32_modules_map'),
           @('the presenter (runtime/present)', 'cmake\pcrecomp_present.cmake', 'pcrecomp_present'),
-          @('the machine lock that takes turns (pcrecomp#306)', 'runtime\native32\native32.c', 'MACH_TURN_US'))
+          @('the machine lock that takes turns (pcrecomp#306)', 'runtime\native32\native32.c', 'MACH_TURN_US'),
+          @('the Mute of a title of its own (native32_session_mute)', 'runtime\native32\native32.h', 'native32_session_mute'),
+          @('the controller as the mouse in the game''s own window', 'runtime\present\present_win.c', 'adopted_mouse'))
 function Missing { @($need | Where-Object {
   $f = Join-Path $Toolkit $_[1]
   -not ((Test-Path $f) -and (Select-String -Path $f -Pattern $_[2] -SimpleMatch -Quiet)) } | ForEach-Object { $_[0] }) }
