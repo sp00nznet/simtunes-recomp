@@ -5,7 +5,7 @@ Updated 2026-12-23.
 | | |
 |---|---|
 | Boots | Intro movie, main menu, the painting screen |
-| Plays | Painting with the mouse, the four Bugz walking and playing, Choose Bugz, all five tabs, the tutorial's first steps, Gallery, Watch, loading and saving tunes, the quit dialog (exit code 0) |
+| Plays | Painting with the mouse, the four Bugz walking and playing, Choose Bugz, all five tabs, the tutorial, Gallery, Watch, loading and saving tunes, the quit dialog (exit code 0) |
 | Window | pcrecomp's presenter: resizing, F9-F12, a controller as the mouse, `--classic` (below) |
 | Sound | The game's own `mss32.dll` over DirectSound. Every sample start is counted (`--notes`), and the buffers' level is metered |
 | Timing | The tempo is right to 0.002%. 95% of notes are within 0.2 to 0.7 ms of their tick, by run (below) |
@@ -32,9 +32,10 @@ Every image is the game's own surface (softdd's `--shot`), never a screen read.
 
 By script, in the headless runs unless it says otherwise:
 
-- **Tutorial**: a first run starts it by itself. Its first five pages were done
-  (dots, eraser, the X dot, L and R); NEXT stays grey until the page's task is
-  done. The pages after L and R were not reached.
+- **Tutorial**: a first run starts it by itself. Done page by page: dots,
+  erasers, X, L and R, the rainbow pen, the spray can, the magnifier, the
+  tweezers, the zapper and undo, as far as the page about the question mark.
+  NEXT stays grey until a page's task is done. What follows was not reached.
 - **Stamp**: stamps, Copy, Move, undo. **Explore**: two patterns and Recolor's
   preview. **Bugz**: the tempo bars, F1's help balloons.
 - **Gallery** loads and plays CityTalk, **Watch** shows it on the whole screen.
@@ -47,7 +48,7 @@ By script, in the headless runs unless it says otherwise:
 
 A person's hand on the mouse, and a person's ear: every run was scripted, on a
 muted test machine. A real controller (a stand-in `xinput1_4.dll` was used).
-MIDI on a real device. The setup screen. The tutorial's later pages.
+MIDI on a real device. The setup screen. The tutorial after its page about help.
 
 ## The window
 
