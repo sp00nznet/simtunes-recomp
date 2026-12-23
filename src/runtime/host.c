@@ -233,9 +233,10 @@ static MMRESULT WINAPI st_midiOutSetVolume(HMIDIOUT h, DWORD v) { (void)h; (void
  *
  * The tick shares the game's lists with the main loop and takes no lock: on
  * the one CPU of 1996 a tick, at the timer thread's top priority, was over
- * before the main loop ran again. native32_urgent gives it that here. The
- * other way round, a tick in the middle of the main loop's work, could always
- * happen, and native32 lets one in at every native call: the sweep of
+ * before the main loop ran again. Here native32's machine lock takes turns, so
+ * the main loop cannot keep one out. The other way round, a tick in the middle
+ * of the main loop's work, could always happen, and native32 lets one in at
+ * every native call: the sweep of
  * finished samples (0x405330, the sound object's vtable slot 0x45D074) makes
  * several, and crashed when a tick emptied the slot it was reading. Those two
  * wait for each other, this lock always before the machine's. */
@@ -266,9 +267,7 @@ static void CALLBACK tick(UINT id, UINT msg, DWORD_PTR user, DWORD_PTR a, DWORD_
     g_tick_last = t;
     InterlockedIncrement(&g_ticks);
     EnterCriticalSection(&g_sweep);
-    native32_urgent(1);
     g_game_tick(id, msg, user, a, b);   /* guest code: native32's trampoline */
-    native32_urgent(0);
     LeaveCriticalSection(&g_sweep);
 }
 static MMRESULT WINAPI st_timeSetEvent(UINT ms, UINT res, LPTIMECALLBACK cb, DWORD_PTR user, UINT fl) {

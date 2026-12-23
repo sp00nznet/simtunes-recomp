@@ -43,21 +43,25 @@ how far each note's clock time is from tick x 31 ms.
 
 | Run | Notes | ms a tick | Median off | 95% within | Worst off |
 |---|---|---|---|---|---|
-| Title Track, 72 s | 161 | 31.0002 | 0.09 ms | 0.40 ms | 0.70 ms |
-| Mary, loaded in the game, 35 s | 250 | 30.9997 | 0.25 ms | 0.52 ms | 1.81 ms |
-| Four painted lines, 56 s | 769 | 31.0002 | 0.15 ms | 0.42 ms | 7.95 ms |
-| Switcheroo, 220 s | 1,780 | 31.0004 | 1.23 ms | 3.16 ms | 5.66 ms |
+| Title Track, 73 s | 165 | 31.0000 | 0.05 ms | 0.17 ms | 0.33 ms |
+| Mary, loaded in the game, 35 s | 250 | 31.0009 | 0.34 ms | 0.53 ms | 2.09 ms |
+| Four painted lines, 57 s | 776 | 31.0001 | 0.13 ms | 0.66 ms | 2.21 ms |
+| Switcheroo, 218 s | 1,764 | 31.0001 | 0.22 ms | 0.51 ms | 2.27 ms |
+
+Measured on 2026-12-23 with pcrecomp main. In ten such runs one note was 14 ms
+late (the painted lines, once in three runs; the cause was not found).
 
 This is when the game asks Miles for the note. Miles mixes into its own
 DirectSound buffer after that, which adds a delay that was not measured.
 
 Two things in the host make it hold:
 
-- **The tick goes first.** native32 runs lifted code under one lock, given up
-  around each native call. The lock is not fair, and the main loop makes
-  native calls in a row, so a tick could wait 4.4 s for it. In 1996 there was
-  one CPU and the timer thread had the top priority. `native32_urgent` (pcrecomp
-  branch `simtunes`) gives it that back.
+- **The lock takes turns.** native32 runs lifted code under one lock, given up
+  around each native call. The main loop makes native calls in a row, so with an
+  unfair lock a tick could wait 4.4 s for it. In 1996 there was one CPU and the
+  timer thread had the top priority. Since pcrecomp#306 a thread that has had the
+  lock for 0.2 ms stands back for one that waits. An earlier version of this port
+  gave the tick priority instead (`native32_urgent`); the timing is the same.
 - **The log is written by a thread of its own.** The tick never waits for a file.
 
 ## A race of the game's own

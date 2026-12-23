@@ -45,7 +45,7 @@ build.cmd                    # build\simtunes.exe
 build\simtunes.exe --run
 ```
 
-Until its two changes reach main, this needs pcrecomp branch `simtunes`.
+This needs pcrecomp main from 2026-12-23 or later (pcrecomp#306).
 
 ## Playing
 

@@ -10,8 +10,7 @@
 #   -Disc <E:\ or a folder>   your disc: a drive, a mounted ISO or a copy of it
 #   -Yes                      answer yes to every install question
 #
-# The toolkit is ..\pcrecomp (PCRECOMP overrides it), on branch simtunes
-# until its change is on main.
+# The toolkit is ..\pcrecomp (PCRECOMP overrides it).
 param([switch]$Force, [switch]$Yes, [string]$Disc = "")
 
 $ErrorActionPreference = 'Stop'
@@ -112,7 +111,7 @@ if (-not (Test-Path (Join-Path $Toolkit 'tools\lift\lift32.py'))) {
 # each found by a line it adds.
 $need = @(@('the multi-module loader (modules32)', 'runtime\native32\modules32.c', 'native32_modules_map'),
           @('the presenter (runtime/present)', 'cmake\pcrecomp_present.cmake', 'pcrecomp_present'),
-          @('the timer thread that goes first (branch simtunes)', 'runtime\native32\native32.c', 'native32_urgent'))
+          @('the machine lock that takes turns (pcrecomp#306)', 'runtime\native32\native32.c', 'MACH_TURN_US'))
 function Missing { @($need | Where-Object {
   $f = Join-Path $Toolkit $_[1]
   -not ((Test-Path $f) -and (Select-String -Path $f -Pattern $_[2] -SimpleMatch -Quiet)) } | ForEach-Object { $_[0] }) }
