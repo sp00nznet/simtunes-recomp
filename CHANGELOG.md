@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## [0.1.0] - 2026-12-25
 
 - 2026-12-22: first lift and boot. `SIMTUNES.EXE` (MSVC 4.x, link 3.10): 3,846
   functions, 0 lift errors, 0 unresolved imports, built at /O1.
