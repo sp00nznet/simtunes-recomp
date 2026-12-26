@@ -10,7 +10,7 @@ Updated 2026-12-23.
 | Sound | The game's own `mss32.dll` over DirectSound. Every sample start is counted (`--notes`), and the buffers' level is metered |
 | Timing | The tempo is right to 0.002%. 95% of notes are within 0.2 to 0.7 ms of their tick, by run (below) |
 | Lift | 3,846 functions, 0 errors, 1 unimplemented instruction (`into`, never reached), 48 with catch resumes, 39 files |
-| Build | clang-cl /O1, about 46 s cold. `Setup.cmd` (MSVC) end to end on a clean clone, from the disc's own folder: 142 s, and the result plays |
+| Build | clang-cl /O1, about 46 s cold. `Setup.cmd` (MSVC) end to end on a clean clone, from the disc's own folder: 142 s, from a folder with its `.cue` and `.bin`: 135 s; both results play |
 
 ![Main menu](img/main-menu.png) ![Mary Had a Little Lamb](img/mary.png)
 
