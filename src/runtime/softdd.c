@@ -1,5 +1,5 @@
 /*
- * softdd: a software DirectDraw for the lifted game, from commandos-recomp's.
+ * softdd: a software DirectDraw for the lifted game.
  *
  * SimTunes asks for exclusive fullscreen 640x480x8 with one back buffer. Real
  * DirectDraw would change the desktop's display mode, which modern Windows

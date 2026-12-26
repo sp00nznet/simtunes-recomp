@@ -12,7 +12,8 @@ and the binary is not patched.
 
 ## Status
 
-**It plays.** The intro, the main menu, the tutorial, all five tabs of the
+**It plays**, by script so far: nobody has played it by hand or listened to it
+yet. The intro, the main menu, the tutorial, all five tabs of the
 painting screen, Gallery, Watch, loading, saving and quitting work, and the
 notes keep the game's tempo: 95% are within 0.7 ms of their tick. See **[docs/STATUS.md](docs/STATUS.md)** for what was measured
 and what was not tried.
@@ -25,8 +26,8 @@ and what was not tried.
 
 ## Getting started
 
-You need **your own SimTunes disc**: the CD, a mounted ISO, or a folder with
-its files. This repository contains no game files and no generated source.
+You need **your own SimTunes disc**: the CD, its `.cue` and `.bin`, an `.iso`, or
+a folder with its files. This repository contains no game files and no generated source.
 
 1. Download this repository and unzip it somewhere with 1 GB free.
 2. Double-click **`Setup.cmd`**. It checks the tools (Python, Visual Studio
@@ -37,7 +38,8 @@ its files. This repository contains no game files and no generated source.
 By hand:
 
 ```
-robocopy E:\SIMTUNES game /E
+robocopy E:\SIMTUNES game /E          # or, from an image:
+py -3 tools\unpack.py "E:\images\SimTunes.cue" game
 py -3 tools\rebase.py        # game\ -> work\rebased\
 py -3 tools\catalog.py       # finds the functions
 py -3 run_lift.py            # src\recomp\gen\, 0 errors expected
@@ -84,6 +86,11 @@ For testing, `--headless` runs on a desktop of its own, `--shot S FILE.bmp`
 saves the game's own frame, `--play`, `--click X,Y@S`, `--drag X,Y,X2,Y2@S`
 and `--key VK@S` script input, and `--notes FILE.csv` logs every note
 ([docs/STATUS.md](docs/STATUS.md#the-timing)). `--help` lists the rest.
+
+## Contributors
+
+See [CONTRIBUTORS.md](CONTRIBUTORS.md) for who did what, and
+[CONTRIBUTING.md](CONTRIBUTING.md) before you send something.
 
 ## License
 

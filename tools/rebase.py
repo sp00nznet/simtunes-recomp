@@ -3,7 +3,7 @@
 
 SimTunes is one exe (SIMTUNES.EXE, MSVC 4.x, linked at 0x00400000); mss32.dll
 is the real Miles Sound System, loaded natively. Nothing is relocated: the
-step exists so the layout matches the multi-module recomps (driversed-recomp).
+step exists so the layout matches the multi-module recomps.
 
     py -3 tools/rebase.py            # game/ -> work/rebased/
 """

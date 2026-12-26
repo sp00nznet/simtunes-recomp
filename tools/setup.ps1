@@ -7,7 +7,8 @@
 # builds build\simtunes.exe and leaves a shortcut. Each step is skipped when
 # its output already exists (-Force redoes them). Everything goes to setup.log.
 #
-#   -Disc <E:\ or a folder>   your disc: a drive, a mounted ISO or a copy of it
+#   -Disc <E:\, image or folder>   your disc: a drive, its .cue or .iso, or a folder
+#                             with one of those or the disc's files in it
 #   -Yes                      answer yes to every install question
 #
 # The toolkit is ..\pcrecomp (PCRECOMP overrides it).
@@ -166,11 +167,19 @@ else {
       if (Find-Game $l.RootDirectory.FullName) { $Disc = $l.RootDirectory.FullName; Say "  Found the disc in $Disc"; break }
     }
   }
-  if (-not $Disc -and $Yes) { Fail "no disc found. Give -Disc <drive or folder>." }
-  while (-not $Disc) { $Disc = (Read-Host "  Where is your disc? Its drive, or a folder with its files").Trim('"', ' ') }
-  $src = Find-Game $Disc
-  if (-not $src) { Fail "$Disc has no SIMTUNES\SIMTUNES.EXE. Give the disc's top folder." }
-  Run "Copying the game to game\" @('cmd', '/d', '/c', "robocopy `"$($src.TrimEnd('\'))`" game /E /NFL /NDL /NJH /NJS /R:1 /W:1 & if errorlevel 8 (exit 1) else (exit 0)")
+  if (-not $Disc -and $Yes) { Fail "no disc found. Give -Disc <drive, .cue, .iso or folder>." }
+  while (-not $Disc) { $Disc = (Read-Host "  Where is your disc? Its drive, its .cue or .iso, or a folder with its files").Trim('"', ' ') }
+  $src = $null
+  if (Test-Path $Disc -PathType Container) {
+    $src = Find-Game $Disc
+    if (-not $src) {   # a folder holding the image instead of the disc's files
+      $img = @('*.cue', '*.iso') | ForEach-Object { Get-ChildItem $Disc -Recurse -Depth 2 -Filter $_ -ErrorAction SilentlyContinue } | Select-Object -First 1
+      if (-not $img) { Fail "$Disc has no SIMTUNES\SIMTUNES.EXE, and no .cue or .iso either. Choose the SimTunes disc or its image." }
+      $Disc = $img.FullName
+    }
+  }
+  if (-not $src) { Run "Copying the game to game\" ($pyargs + @('tools\unpack.py', $Disc, 'game')) }
+  else { Run "Copying the game to game\" @('cmd', '/d', '/c', "robocopy `"$($src.TrimEnd('\'))`" game /E /NFL /NDL /NJH /NJS /R:1 /W:1 & if errorlevel 8 (exit 1) else (exit 0)") }
   if (-not (Test-Path 'game\SIMTUNES.EXE')) { Fail "the copy to game\ did not finish." }
   Get-ChildItem game -Recurse -File | ForEach-Object { $_.IsReadOnly = $false }   # files from a CD are read-only
 }
